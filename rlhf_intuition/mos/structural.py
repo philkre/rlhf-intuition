@@ -83,3 +83,27 @@ def numeral_violations(text: str) -> list[Violation]:
         out.append(Violation("MOS:NUMERAL", m.group(1), start, end))
 
     return sorted(out, key=lambda v: v.start)
+
+
+_ORDINAL = re.compile(
+    rf"\b(?:\d{{1,2}}(?:st|nd|rd|th)\s+(?:{MONTHS})"
+    rf"|(?:{MONTHS})\s+\d{{1,2}}(?:st|nd|rd|th))\b",
+    re.IGNORECASE,
+)
+_ZERO_PADDED = re.compile(rf"\b0\d\s+(?:{MONTHS})\b|\b(?:{MONTHS})\s+0\d\b", re.IGNORECASE)
+_DAY_PERIOD = re.compile(rf"\b\d{{1,2}}\.\s+(?:{MONTHS})\b", re.IGNORECASE)
+_SLASH_DATE = re.compile(r"\b\d{2,4}/\d{1,2}/\d{1,4}\b")
+
+
+def date_format_violations(text: str) -> list[Violation]:
+    """Flag date formats MOS:BADDATE prohibits.
+
+    Permitted: `2 September 2001`, `September 2, 2001`, `2 September`,
+    `2001-09-02`. Prohibited: ordinal suffixes, zero-padded days, a period
+    after the day, and slash-separated all-numeric dates.
+    """
+    out: list[Violation] = []
+    for pattern in (_ORDINAL, _ZERO_PADDED, _DAY_PERIOD, _SLASH_DATE):
+        for m in pattern.finditer(text):
+            out.append(Violation("MOS:BADDATE", m.group(0), m.start(), m.end()))
+    return sorted(out, key=lambda v: v.start)
