@@ -225,6 +225,23 @@ def test_lexicons_are_non_empty():
         terms = [l for l in path.read_text().splitlines()
                  if l.strip() and not l.startswith("#")]
         assert terms, f"{path} has no terms"
+
+
+# Pins the instrument. Without this, someone "tidying up" over-broad terms like
+# `only` or `while` out of editorial.txt shifts every downstream score with the
+# suite still green. Changing a count must be a deliberate, reviewed edit.
+EXPECTED_TERM_COUNTS = {
+    "puffery": 33, "editorial": 26, "label": 19, "said": 17, "weasel": 17,
+    "cliche": 11, "selfref": 9, "euphemism": 7, "doubt": 6,
+}
+
+
+def test_term_counts_are_pinned():
+    for name, expected in EXPECTED_TERM_COUNTS.items():
+        path = LEXICON_DIR / f"{name}.txt"
+        terms = [l for l in path.read_text().splitlines()
+                 if l.strip() and not l.startswith("#")]
+        assert len(terms) == expected, f"{name}.txt has {len(terms)}, expected {expected}"
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -480,30 +497,68 @@ def test_loads_terms_and_anchor():
     assert lex.anchor == "MOS:PUFFERY"
     assert "iconic" in lex.terms
     assert lex.source.startswith("https://")
+    assert lex.retrieved == "2026-08-10"
+
+
+def test_parses_files_with_extra_comment_lines():
+    # editorial.txt carries five header lines, not three. Guards against a
+    # future "simplification" of _parse into a fixed lines[:3] header slice.
+    lex = load_lexicons()["editorial"]
+    assert lex.anchor == "MOS:EDITORIAL"
+    assert len(lex.terms) == 26
+
+
+def test_hyphen_final_terms_match_their_prefix_use():
+    # "pseudo-" must reach pseudo-science. A trailing (?!\w) guard would make it
+    # matchable only as a dangling hyphen, i.e. never, on real text.
+    lex = Lexicon(name="t", anchor="MOS:T", source="https://x",
+                  retrieved="2026-08-10", terms=("pseudo-",))
+    assert lexicon_violations("a pseudo-science claim", lex)
+    # Unhyphenated "pseudoscience" is NOT matched. Making it match would mean
+    # treating the published term's hyphen as optional, i.e. altering the list.
+    assert not lexicon_violations("a pseudoscience claim", lex)
+
+
+def test_curly_apostrophes_are_matched():
+    # Generated text routinely uses U+2019; the lexicon holds U+0027.
+    lex = Lexicon(name="t", anchor="MOS:T", source="https://x",
+                  retrieved="2026-08-10", terms=("lion's share",))
+    assert lexicon_violations("the lion’s share of revenue", lex)
+    assert lexicon_violations("the lion's share of revenue", lex)
+
+
+def test_loaded_lexicons_mapping_is_read_only():
+    import pytest
+
+    with pytest.raises(TypeError):
+        load_lexicons()["puffery"] = None
 
 
 def test_matches_single_word_case_insensitively():
-    lex = Lexicon(name="t", anchor="MOS:T", source="https://x", terms=("iconic",))
+    lex = Lexicon(name="t", anchor="MOS:T", source="https://x",
+                  retrieved="2026-08-10", terms=("iconic",))
     v = lexicon_violations("The Iconic bridge stands here.", lex)
     assert [x.match for x in v] == ["Iconic"]
     assert v[0].rule == "MOS:T"
 
 
 def test_respects_word_boundaries():
-    lex = Lexicon(name="t", anchor="MOS:T", source="https://x", terms=("hit",))
+    lex = Lexicon(name="t", anchor="MOS:T", source="https://x",
+                  retrieved="2026-08-10", terms=("hit",))
     assert lexicon_violations("The album was a hit.", lex)
     assert not lexicon_violations("Whitehall is a street.", lex)
 
 
 def test_prefers_longest_match():
     lex = Lexicon(name="t", anchor="MOS:T", source="https://x",
-                  terms=("regarded", "is widely regarded as"))
+                  retrieved="2026-08-10", terms=("regarded", "is widely regarded as"))
     v = lexicon_violations("It is widely regarded as important.", lex)
     assert [x.match for x in v] == ["is widely regarded as"]
 
 
 def test_reports_offsets():
-    lex = Lexicon(name="t", anchor="MOS:T", source="https://x", terms=("iconic",))
+    lex = Lexicon(name="t", anchor="MOS:T", source="https://x",
+                  retrieved="2026-08-10", terms=("iconic",))
     v = lexicon_violations("An iconic work", lex)
     assert (v[0].start, v[0].end) == (3, 9)
 ```
@@ -521,10 +576,19 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from types import MappingProxyType
+from typing import Mapping
 
 from .types import Violation
 
 LEXICON_DIR = Path(__file__).parent / "lexicons"
+
+_HEADER_KEYS = ("anchor", "source", "retrieved")
+
+# Generated text routinely uses the typographic apostrophe; the published
+# lexicons use ASCII. Normalise before matching so `lion's share` is reachable
+# either way. Applied to the TEXT, never to the lexicon files.
+_APOSTROPHES = str.maketrans({"’": "'", "‘": "'"})
 
 
 @dataclass(frozen=True)
@@ -532,52 +596,76 @@ class Lexicon:
     name: str
     anchor: str
     source: str
+    retrieved: str
     terms: tuple[str, ...]
 
 
 def _parse(path: Path) -> Lexicon:
-    anchor = source = retrieved = ""
+    header: dict[str, str] = {}
     terms: list[str] = []
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if not stripped:
             continue
         if stripped.startswith("#"):
             body = stripped.lstrip("#").strip()
-            if body.startswith("anchor:"):
-                anchor = body.removeprefix("anchor:").strip()
-            elif body.startswith("source:"):
-                source = body.removeprefix("source:").strip()
-            elif body.startswith("retrieved:"):
-                retrieved = body.removeprefix("retrieved:").strip()
+            for key in _HEADER_KEYS:
+                if body.startswith(f"{key}:"):
+                    header[key] = body.removeprefix(f"{key}:").strip()
+                    break
             continue
         terms.append(stripped.lower())
-    if not (anchor and source and retrieved):
-        raise ValueError(f"{path} is missing provenance headers")
-    return Lexicon(name=path.stem, anchor=anchor, source=source, terms=tuple(terms))
+
+    missing = [k for k in _HEADER_KEYS if not header.get(k)]
+    if missing:
+        raise ValueError(f"{path} is missing provenance headers: {missing}")
+    return Lexicon(name=path.stem, terms=tuple(terms), **header)
 
 
 @lru_cache(maxsize=1)
-def load_lexicons() -> dict[str, Lexicon]:
-    return {p.stem: _parse(p) for p in sorted(LEXICON_DIR.glob("*.txt"))}
+def load_lexicons() -> Mapping[str, Lexicon]:
+    # Read-only: a caller mutating this would corrupt the measuring instrument
+    # for the rest of the process.
+    return MappingProxyType({p.stem: _parse(p) for p in sorted(LEXICON_DIR.glob("*.txt"))})
+
+
+def _term_regex(term: str) -> str:
+    """Escaped term with boundary guards appropriate to its own edges.
+
+    A term ending in a hyphen is a prefix (`pseudo-`), so a trailing `(?!\\w)`
+    would make it matchable only as a dangling hyphen — i.e. never, on real
+    text. Guards are applied only on edges that are themselves word characters.
+    """
+    escaped = re.escape(term)
+    left = r"(?<!\w)" if term[:1].isalnum() else ""
+    right = r"(?!\w)" if term[-1:].isalnum() else ""
+    return f"{left}{escaped}{right}"
 
 
 @lru_cache(maxsize=64)
 def _pattern(terms: tuple[str, ...]) -> re.Pattern[str]:
     # Longest first so multi-word phrases win over their own substrings.
     ordered = sorted(terms, key=len, reverse=True)
-    alts = "|".join(re.escape(t) for t in ordered)
-    return re.compile(rf"(?<!\w)({alts})(?!\w)", re.IGNORECASE)
+    return re.compile("|".join(_term_regex(t) for t in ordered), re.IGNORECASE)
 
 
 def lexicon_violations(text: str, lexicon: Lexicon) -> list[Violation]:
+    # Offsets stay valid because translate() is a 1:1 character mapping.
+    normalised = text.translate(_APOSTROPHES)
     return [
-        Violation(rule=lexicon.anchor, match=m.group(0), start=m.start(), end=m.end())
-        for m in _pattern(lexicon.terms).finditer(text)
+        Violation(rule=lexicon.anchor, match=text[m.start():m.end()],
+                  start=m.start(), end=m.end())
+        for m in _pattern(lexicon.terms).finditer(normalised)
     ]
 ```
 
-Note: `(?<!\w)` / `(?!\w)` rather than `\b`, because terms such as `pseudo-` and `award-winning` end or begin on non-word characters where `\b` behaves counterintuitively.
+Three notes on the guards:
+
+- `(?<!\w)` / `(?!\w)` rather than `\b` for terms with internal or leading hyphens (`award-winning`, `world-class`, `so-called`), where `\b` is ambiguous about which side the boundary falls on.
+- Guards are applied per-edge, not to the whole term. `pseudo-` gets a left guard only. Without this it is a permanently dead rule: `re.escape("pseudo-") + "(?!\\w)"` cannot match `pseudo-science` or `pseudoscience`.
+- `match` is sliced from the *original* text, not the normalised copy, so a reported violation quotes what the author actually wrote.
+
+**Ordering constraint for later tasks:** apostrophe normalisation happens inside `lexicon_violations`, on a local copy. Task 10's straight-vs-curly-quotes rule reads the original text and is unaffected. Do not hoist this normalisation into `checker.py`, or that rule stops being able to see curly quotes at all.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1280,6 +1368,20 @@ Run: `uv run pytest tests/mos/test_checker.py -v`
 Expected: 6 passed
 
 If `test_clean_encyclopedic_prose_scores_high` fails, the lexicons are over-firing on ordinary prose — inspect `check(text).per_rule` and record which rule is responsible before changing anything. That measurement is itself a finding worth keeping.
+
+**Two measured properties of the instrument, decided here rather than discovered later.**
+
+*Cross-lexicon overlap is counted twice, deliberately.* Lexicons overlap, and longest-first ordering only deduplicates within a single lexicon. Measured examples: `Note that…` fires MOS:SAID (`Note`) and MOS:SELFREF (`Note that`); `Scientists claim…` fires MOS:SAID (`claim`) and MOS:WEASEL (`Scientists claim`); `is widely regarded as a landmark` fires MOS:WEASEL and MOS:PUFFERY. Since the score is a weighted sum, these phrases carry double weight. This is kept: they are genuinely breaches of two separate guidelines, and the doubled gradient falls on exactly the constructions the project is studying. Add this test to lock the choice in:
+
+```python
+def test_overlapping_lexicon_hits_are_counted_separately():
+    # Deliberate: two guidelines breached by one phrase counts twice.
+    result = check("Note that the value is fixed and plainly stated here now.")
+    assert result.per_rule.get("MOS:SAID", 0) >= 1
+    assert result.per_rule.get("MOS:SELFREF", 0) >= 1
+```
+
+*MOS:SAID has an inflection asymmetry that inverts its intent.* The published list is in lemma form and matching is exact-form with no stemming. Measured: `noted`, `claimed`, and `claims` do not match, while `note` and `claim` do. In encyclopedic prose the attribution verbs this guideline targets are almost always inflected, so MOS:SAID will miss most true positives and fire mainly on imperative or infinitive uses. Do not fix this by adding inflected forms to `said.txt` — that would alter the published list. Record it in `docs/mos-rule-sources.md` as a known measurement property, and expect MOS:SAID counts to be low and weakly related to what the rule is about.
 
 - [ ] **Step 5: Commit**
 

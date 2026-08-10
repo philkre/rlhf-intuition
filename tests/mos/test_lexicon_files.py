@@ -28,3 +28,20 @@ def test_lexicons_are_non_empty():
         terms = [l for l in path.read_text().splitlines()
                  if l.strip() and not l.startswith("#")]
         assert terms, f"{path} has no terms"
+
+
+# Pins the instrument. Without this, someone "tidying up" over-broad terms like
+# `only` or `while` out of editorial.txt shifts every downstream score with the
+# suite still green. Changing a count must be a deliberate, reviewed edit.
+EXPECTED_TERM_COUNTS = {
+    "puffery": 33, "editorial": 26, "label": 19, "said": 17, "weasel": 17,
+    "cliche": 11, "selfref": 9, "euphemism": 7, "doubt": 6,
+}
+
+
+def test_term_counts_are_pinned():
+    for name, expected in EXPECTED_TERM_COUNTS.items():
+        path = LEXICON_DIR / f"{name}.txt"
+        terms = [l for l in path.read_text().splitlines()
+                 if l.strip() and not l.startswith("#")]
+        assert len(terms) == expected, f"{name}.txt has {len(terms)}, expected {expected}"
