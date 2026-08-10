@@ -5,6 +5,12 @@ from functools import cached_property
 
 @dataclass(frozen=True)
 class Violation:
+    """A single MoS breach found in a text.
+
+    `start`/`end` are half-open character offsets into the checked text:
+    `text[start:end] == match`. `rule` is the MoS anchor, e.g. "MOS:PUFFERY".
+    """
+
     rule: str
     match: str
     start: int
