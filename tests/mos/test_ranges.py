@@ -1,6 +1,6 @@
 from rlhf_intuition.mos.structural import range_violations
 
-EN = "–"
+EN = "\u2013"  # escaped so transcription cannot flatten it
 
 
 def test_accepts_unspaced_en_dash_year_range():
@@ -44,3 +44,17 @@ def test_offsets_slice_back_to_the_match():
     text = "He served 1881-1886 and from 1890-1896."
     for v in range_violations(text):
         assert text[v.start:v.end] == v.match
+
+
+def test_phone_numbers_are_a_known_false_positive():
+    # Accepted limitation, pinned so it is a known property rather than a
+    # surprise. "555-1234" is indistinguishable from a numeric range by shape,
+    # and a digit-count heuristic would also reject legitimate page ranges.
+    # Phone numbers are near-absent from encyclopedic prose, so the cost is low.
+    assert range_violations("Call 555-1234 for details.")
+
+
+def test_scores_and_abbreviated_year_ranges_are_flagged():
+    # Both are correct: MOS wants an en dash for scores and year ranges alike.
+    assert range_violations("The score was 2-0 at half time.")
+    assert range_violations("The 1990-91 season ended.")

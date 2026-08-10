@@ -13,7 +13,7 @@ MONTHS = (
 # below corresponds to a context where the guideline itself wants figures.
 
 # Dashes on either side mean a range, score, or signed value: "7-12", "2-0", "-2".
-_RANGE_CHARS = r"\-–—"
+_RANGE_CHARS = "\\-\u2013\u2014"
 
 # Unit symbols. Figures are required with these ("7 mi", not "seven mi").
 _UNITS = (
