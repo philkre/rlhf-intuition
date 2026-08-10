@@ -14,7 +14,7 @@ _HEADER_KEYS = ("anchor", "source", "retrieved")
 # Generated text routinely uses the typographic apostrophe; the published
 # lexicons use ASCII. Normalise before matching so `lion's share` is reachable
 # either way. Applied to the TEXT, never to the lexicon files.
-_APOSTROPHES = str.maketrans({"'": "'", "'": "'"})
+_APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'"})
 
 
 @dataclass(frozen=True)

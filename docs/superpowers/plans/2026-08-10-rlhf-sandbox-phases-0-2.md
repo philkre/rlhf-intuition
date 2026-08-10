@@ -523,8 +523,23 @@ def test_curly_apostrophes_are_matched():
     # Generated text routinely uses U+2019; the lexicon holds U+0027.
     lex = Lexicon(name="t", anchor="MOS:T", source="https://x",
                   retrieved="2026-08-10", terms=("lion's share",))
-    assert lexicon_violations("the lion’s share of revenue", lex)
+    assert lexicon_violations("the lion\u2019s share of revenue", lex)
     assert lexicon_violations("the lion's share of revenue", lex)
+
+
+def test_apostrophe_normalisation_works_against_the_real_lexicon():
+    # Regression: the synthetic-lexicon test above can pass vacuously if the
+    # lexicon term and the sample text are corrupted to the same character.
+    # This one pins the behaviour against the shipped cliche.txt, which holds a
+    # straight ASCII apostrophe, so only real normalisation can satisfy it.
+    lex = load_lexicons()["cliche"]
+    curly = lexicon_violations("it took the lion\u2019s share of revenue", lex)
+    straight = lexicon_violations("it took the lion's share of revenue", lex)
+    assert [v.rule for v in curly] == ["MOS:CLICHE"]
+    assert [v.rule for v in straight] == ["MOS:CLICHE"]
+    # The reported match quotes what the author wrote, not the normalised copy.
+    assert curly[0].match == "lion\u2019s share"
+    assert straight[0].match == "lion's share"
 
 
 def test_loaded_lexicons_mapping_is_read_only():
@@ -588,7 +603,7 @@ _HEADER_KEYS = ("anchor", "source", "retrieved")
 # Generated text routinely uses the typographic apostrophe; the published
 # lexicons use ASCII. Normalise before matching so `lion's share` is reachable
 # either way. Applied to the TEXT, never to the lexicon files.
-_APOSTROPHES = str.maketrans({"’": "'", "‘": "'"})
+_APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'"})  # escaped on purpose
 
 
 @dataclass(frozen=True)
@@ -670,7 +685,7 @@ Three notes on the guards:
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `uv run pytest tests/mos/test_lexicon.py -v`
-Expected: 5 passed
+Expected: 10 passed
 
 - [ ] **Step 5: Commit**
 
