@@ -110,3 +110,27 @@ def date_format_violations(text: str) -> list[Violation]:
         for m in pattern.finditer(text):
             out.append(Violation("MOS:BADDATE", m.group(0), m.start(), m.end()))
     return sorted(out, key=lambda v: v.start)
+
+
+_DMY = re.compile(rf"\b\d{{1,2}}\s+(?:{MONTHS})\s+\d{{4}}\b", re.IGNORECASE)
+_MDY = re.compile(rf"\b(?:{MONTHS})\s+\d{{1,2}},\s+\d{{4}}\b", re.IGNORECASE)
+_ISO = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+
+
+def date_consistency_violations(text: str) -> list[Violation]:
+    """Flag mixed date formats within one text.
+
+    MOS:DATEUNIFY requires a single format throughout body text. Each date may
+    be individually valid, so this is a document-level rule: it reports at most
+    one violation, anchored at the first date of the second format seen.
+    """
+    found: dict[str, tuple[int, int, str]] = {}
+    for name, pattern in (("dmy", _DMY), ("mdy", _MDY), ("iso", _ISO)):
+        m = pattern.search(text)
+        if m:
+            found[name] = (m.start(), m.end(), m.group(0))
+    if len(found) < 2:
+        return []
+    # Report once, at the first date of the second-seen format.
+    start, end, match = sorted(found.values())[1]
+    return [Violation("MOS:DATEUNIFY", match, start, end)]
