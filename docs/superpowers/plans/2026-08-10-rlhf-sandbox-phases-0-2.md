@@ -700,6 +700,20 @@ git commit -m "feat(mos): lexicon loader and longest-match rule engine"
 
 Precision matters here: the draft spec rule was too strict, and over-flagging valid prose corrupts the gold signal.
 
+**Revised after measurement.** The rule as originally specified ("integers 0-9 spelled out,
+plus no sentence may open with a figure") over-flags badly. Measured against 110 Wikipedia lead
+sections, roughly 95% of its flags were false positives, concentrated in dates (`5 December 1915`),
+ranges and scores (`7-12`, `2-0`), measurements with unit symbols (`7 mi`), and — worst — the
+sentence-start branch misreading abbreviation periods, so `No. 42` and `approx. 250` were flagged
+at any magnitude, contradicting the rule that integers above nine may be figures.
+
+MOS:NUMERAL carries exemptions for exactly these contexts. The implementation therefore carries
+carve-outs for unit symbols, month-adjacent day figures, dash-adjacent ranges and signed values,
+and a small abbreviation set guarding the sentence-start branch. See `rlhf_intuition/mos/structural.py`
+for the current code; the block below is superseded. Over-flagging is the failure mode that matters,
+because this rule feeds the gold reward every experiment is scored against.
+
+
 **Files:**
 - Create: `rlhf_intuition/mos/structural.py`
 - Test: `tests/mos/test_numerals.py`
