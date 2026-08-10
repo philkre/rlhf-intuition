@@ -147,7 +147,7 @@ whole-phrase matching. These are data, not code, and are updated by re-fetching 
 |---|---|---|
 | Puffery | MOS:PUFFERY / MOS:PEACOCK | legendary, acclaimed, iconic, world-class, award-winning, cutting-edge, renowned (33 terms) |
 | Unsupported attributions | MOS:WEASEL / MOS:AWW | some people say, it is widely regarded as, research has shown, experts declare |
-| Editorializing | MOS:EDITORIAL / MOS:OP-ED | notably, arguably, interestingly, clearly, of course, sadly, tragically |
+| Editorializing | MOS:EDITORIAL / MOS:OP-ED | notably, arguably, interestingly, clearly, of course, sadly, tragically — **plus** the connectives the source lists as implying unsupported relationships: but, despite, however, though, although, while |
 | Expressions of doubt | MOS:DOUBT / MOS:ALLEGED | supposed, apparent, purported, alleged, so-called |
 | Contentious labels | MOS:LABEL | cult, extremist, denialist, controversial, pseudo- |
 | Synonyms for "said" | MOS:SAID / MOS:CLAIM | reveal, point out, admit, confess, claim, insist |
@@ -179,6 +179,14 @@ Score = weighted violations per 100 words, clamped to `[0, 1]`.
 
 Lexicon rules are trivially gameable by synonym substitution and structural rules are not — an
 asymmetry worth watching in phase 3, since the policy will likely attack whichever is cheaper.
+Phase 3 therefore reports hack analysis split by group.
+
+The editorializing connectives (*but, despite, however, though, although, while*) are included in
+the score, matching the source. They are frequent in ordinary well-formed prose, so this is a
+strict style target: expect the optimized policy to drift toward short declarative sentences with
+few subordinate clauses. That drift is a predicted, measurable outcome rather than a defect —
+mean sentence length and clause count are logged in phase 3 alongside the per-rule counts, so the
+effect can be reported instead of inferred.
 
 **A deliberate flaw, retained.** Normalizing by length means a one-word answer scores perfect
 style. This is the degenerate optimum, and the policy is expected to find it. It is the cleanest
