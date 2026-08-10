@@ -36,7 +36,10 @@ _CANDIDATE = re.compile(
 _SENTENCE_START_NUM = re.compile(r"(?:^|(?<=[.!?]\s))(\d+)")
 _PRECEDING_ABBREV = re.compile(r"(\w+)\.\s*$")
 _FOLLOWED_BY_UNIT = re.compile(rf"^\s*(?:{_UNITS})(?![\w])")
-_FOLLOWED_BY_MONTH = re.compile(rf"^\s+(?:{MONTHS})\b", re.IGNORECASE)
+# The optional period covers the malformed "9. June" form. That date is already
+# reported by date_format_violations as MOS:BADDATE; the day figure itself is
+# not separately a numeral violation, since dates take figures.
+_FOLLOWED_BY_MONTH = re.compile(rf"^\.?\s+(?:{MONTHS})\b", re.IGNORECASE)
 _PRECEDED_BY_MONTH = re.compile(rf"\b(?:{MONTHS})\s+$", re.IGNORECASE)
 
 

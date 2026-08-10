@@ -33,3 +33,13 @@ def test_offsets_slice_back_to_the_match():
     text = "Held on June 9th and on 09 June."
     for v in date_format_violations(text):
         assert text[v.start:v.end] == v.match
+
+
+def test_malformed_date_is_not_also_a_numeral_violation():
+    # "9. June" is one problem, not two. The date rule reports the bad format;
+    # the day figure is exempt from MOS:NUMERAL because dates take figures.
+    from rlhf_intuition.mos.structural import numeral_violations
+
+    text = "Born 9. June 1901 in Vienna."
+    assert [v.match for v in date_format_violations(text)] == ["9. June"]
+    assert numeral_violations(text) == []
