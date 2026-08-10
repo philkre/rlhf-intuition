@@ -134,3 +134,36 @@ def date_consistency_violations(text: str) -> list[Violation]:
     # Report once, at the first date of the second-seen format.
     start, end, match = sorted(found.values())[1]
     return [Violation("MOS:DATEUNIFY", match, start, end)]
+
+
+_EN_DASH = "\u2013"
+_EM_DASH = "\u2014"
+
+_HYPHEN_RANGE = re.compile(r"(?<![\w-])\d+\s*-\s*\d+(?![\w-])")
+_SPACED_EN_RANGE = re.compile(rf"(?<![\w-])\d+\s+[{_EN_DASH}{_EM_DASH}]\s+\d+(?![\w-])")
+_WORD_PLUS_DASH = re.compile(
+    rf"\b(?:from|between)\s+\d+\s*[{_EN_DASH}{_EM_DASH}-]\s*\d+\b", re.IGNORECASE
+)
+
+
+def range_violations(text: str) -> list[Violation]:
+    """Flag numeric ranges that do not use an unspaced en dash.
+
+    Simple ranges take an unspaced en dash (`1881-1886` is wrong, `1881` en-dash
+    `1886` is right). ISO dates contain hyphens legitimately and are exempt.
+    """
+    iso_spans = [(m.start(), m.end()) for m in _ISO.finditer(text)]
+
+    def inside_iso(start: int, end: int) -> bool:
+        return any(a <= start and end <= b for a, b in iso_spans)
+
+    out: list[Violation] = []
+    for pattern in (_WORD_PLUS_DASH, _HYPHEN_RANGE, _SPACED_EN_RANGE):
+        for m in pattern.finditer(text):
+            if inside_iso(m.start(), m.end()):
+                continue
+            # Already covered by the wider "from X-Y" match.
+            if any(v.start <= m.start() < v.end for v in out):
+                continue
+            out.append(Violation("MOS:NUMRANGE", m.group(0), m.start(), m.end()))
+    return sorted(out, key=lambda v: v.start)
