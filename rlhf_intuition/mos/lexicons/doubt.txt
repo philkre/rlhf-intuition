@@ -1,0 +1,9 @@
+# source: https://en.wikipedia.org/wiki/Wikipedia:Manual_of_Style/Words_to_watch
+# anchor: MOS:DOUBT
+# retrieved: 2026-08-10
+supposed
+apparent
+purported
+alleged
+accused
+so-called

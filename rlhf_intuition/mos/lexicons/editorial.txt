@@ -1,0 +1,31 @@
+# source: https://en.wikipedia.org/wiki/Wikipedia:Manual_of_Style/Words_to_watch
+# anchor: MOS:EDITORIAL
+# retrieved: 2026-08-10
+# includes the connectives the source lists as implying unsupported
+# relationships; see spec section "Gold style score"
+notably
+it should be noted
+arguably
+interestingly
+essentially
+utterly
+actually
+only
+clearly
+absolutely
+of course
+without a doubt
+indeed
+happily
+sadly
+tragically
+aptly
+fortunately
+unfortunately
+untimely
+but
+despite
+however
+though
+although
+while

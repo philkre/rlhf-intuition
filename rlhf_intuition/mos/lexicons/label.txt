@@ -1,0 +1,22 @@
+# source: https://en.wikipedia.org/wiki/Wikipedia:Manual_of_Style/Words_to_watch
+# anchor: MOS:LABEL
+# retrieved: 2026-08-10
+cult
+racist
+perverted
+sexist
+homophobic
+transphobic
+misogynistic
+sect
+fundamentalist
+heretic
+extremist
+denialist
+terrorist
+freedom fighter
+bigot
+myth
+neo-nazi
+pseudo-
+controversial
