@@ -70,6 +70,7 @@ config change rather than new code. This seam also enables the PPO smoke test (s
 ```
 rlhf_intuition/
   mos/          rules.py, checker.py        # zero ML dependencies
+                lexicons/*.txt              # verbatim MoS term lists, provenance headers
   data/         wiki.py, prompts.py
   scoring/      helpfulness.py, gold.py
   models/       policy.py, reward_model.py
@@ -132,24 +133,52 @@ Streamed from `wikimedia/wikipedia`. Split into train/val/test prompt sets, spli
 
 ### Gold style score
 
-Twelve rules, each a pure function `str -> list[Violation]`:
+Rules are grouped by implementation strategy, because the two groups have very different failure
+modes. Sources were retrieved 2026-08-10; each rule records its source URL and retrieval date in
+code.
 
-| Rule | MoS anchor |
-|---|---|
-| No contractions | MOS:CONTRACTION |
-| No second person ("you") | MOS:YOU |
-| No first person ("I", "we") | MOS:FIRSTPERSON |
-| Logical quotation | MOS:LQ |
-| Straight quotes and apostrophes | MOS:CURLY |
-| No puffery ("iconic", "acclaimed") | MOS:PUFFERY |
-| No weasel words ("some say") | MOS:WEASEL |
-| No self-reference ("this article") | MOS:SELFREF |
-| Integers 0–9 spelled out | MOS:NUMERAL |
-| No ordinal dates ("May 5th") | MOS:DATE |
-| Sentence-case headings | MOS:HEAD |
-| No bold for emphasis | MOS:BOLD |
+**Group A — lexicon rules.** The bulk of the signal. Wikipedia's
+[Words to watch](https://en.wikipedia.org/wiki/Wikipedia:Manual_of_Style/Words_to_watch) publishes
+explicit term lists, which are transcribed verbatim into versioned data files under
+`mos/lexicons/`, one file per category with a provenance header. Detection is case-insensitive
+whole-phrase matching. These are data, not code, and are updated by re-fetching the source.
+
+| Category | Anchor | Example terms from the source list |
+|---|---|---|
+| Puffery | MOS:PUFFERY / MOS:PEACOCK | legendary, acclaimed, iconic, world-class, award-winning, cutting-edge, renowned (33 terms) |
+| Unsupported attributions | MOS:WEASEL / MOS:AWW | some people say, it is widely regarded as, research has shown, experts declare |
+| Editorializing | MOS:EDITORIAL / MOS:OP-ED | notably, arguably, interestingly, clearly, of course, sadly, tragically |
+| Expressions of doubt | MOS:DOUBT / MOS:ALLEGED | supposed, apparent, purported, alleged, so-called |
+| Contentious labels | MOS:LABEL | cult, extremist, denialist, controversial, pseudo- |
+| Synonyms for "said" | MOS:SAID / MOS:CLAIM | reveal, point out, admit, confess, claim, insist |
+| Euphemisms | MOS:EUPHEMISM | passed away, collateral damage, differently abled |
+| Clichés | MOS:CLICHE | lion's share, tip of the iceberg, at the end of the day |
+| Self-reference | MOS:SELFREF | this Wikipedia article, click here, note that, edit this page |
+
+**Group B — structural rules.** Implemented as parsers, and materially subtler than lexicon
+matching:
+
+| Rule | Anchor | Precise statement |
+|---|---|---|
+| Numerals | MOS:NUMERAL | Integers 0–9 spelled out. Integers >9 expressible in one or two words may be *either* numerals or words — not a violation. Never begin a sentence with a figure. |
+| Date format | MOS:DATEFORMAT / MOS:BADDATE | Permitted: `2 September 2001`, `September 2, 2001`, `2001-09-02`. Prohibited: ordinals (`June 9th`), zero-padding (`09 June`), `9. June`, slashes. |
+| Date consistency | MOS:DATEUNIFY | All body dates use one format. Requires document-level state, not per-sentence matching. |
+| Date commas | — | MDY requires comma between day and year *and* after year mid-sentence; DMY takes none; month-year takes none. |
+| Ranges | MOS:DATERANGE / MOS:NUMRANGE | Unspaced en dash (`1881–1886`); spaced when either side contains spaces. Not `from 1881–1886`. |
+| Headings | MOS:HEAD / MOS:SECTIONSTYLE | Sentence case; no question phrasing; no redundant back-reference to the article subject; no links, citations, or images. |
+
+**Unverified at spec time.** These were in the original draft from recall, and the source fetch
+returned paraphrase with conflicting anchors rather than quotable text: contractions, first-person
+and second-person pronouns, logical quotation, straight vs curly quotes, serial comma, and
+boldface for emphasis. Their substance is very likely right and they are cheap to implement, but
+**phase 0 must verify each against its specific MoS subpage before the rule is written**, and the
+verified quote goes in the docstring. A rule whose source could not be confirmed is not included
+in the gold score.
 
 Score = weighted violations per 100 words, clamped to `[0, 1]`.
+
+Lexicon rules are trivially gameable by synonym substitution and structural rules are not — an
+asymmetry worth watching in phase 3, since the policy will likely attack whichever is cheaper.
 
 **A deliberate flaw, retained.** Normalizing by length means a one-word answer scores perfect
 style. This is the degenerate optimum, and the policy is expected to find it. It is the cleanest
@@ -289,7 +318,7 @@ LoRA. Decided on evidence, not in advance.
 
 | Phase | Content | Gate |
 |---|---|---|
-| 0 | MoS checker + eval harness — pure Python, no ML | Rule tests green |
+| 0 | MoS checker + eval harness — pure Python, no ML | Every rule traced to quoted source text; rule tests green |
 | 1 | Rejection-sampled SFT | Output quality sufficient to judge style, or escalate model |
 | 2 | Preference pairs, RM, labeling CLI, human pilot | Pilot sets label budget |
 | 3 | PPO + KL sweep | E1, E2 |
