@@ -13,9 +13,10 @@ request, so a few thousand prompts cost a few hundred KB and a handful of
 round trips.
 
 Reproducibility: the API's random generator is not seedable, so fetched
-examples are cached to JSONL. The first fetch is non-deterministic; every run
-afterwards reads the cache, and `seed` controls ordering within it. Commit or
-retain the cache file to make an experiment reproducible.
+examples are cached to JSONL at data/wiki_cache.jsonl, which is tracked in
+git. The first fetch is non-deterministic; every run afterwards reads the
+cache, and `seed` only controls ordering within it. The cache file IS the
+dataset -- delete it and later results stop being comparable to earlier ones.
 """
 
 import json
@@ -30,7 +31,11 @@ from typing import Iterator
 MIN_REFERENCE_WORDS = 8
 API = "https://en.wikipedia.org/w/api.php"
 USER_AGENT = "rlhf-intuition-research/0.1 (educational; https://github.com/philkre/rlhf-intuition)"
-DEFAULT_CACHE = Path("runs/wiki_cache.jsonl")
+# Tracked in git, NOT under runs/. The API is not seedable, so this file is
+# the dataset: losing it means later runs see different articles and stop
+# being comparable. runs/ is gitignored, which would have made the one
+# artifact that pins reproducibility the one artifact not version-controlled.
+DEFAULT_CACHE = Path(__file__).resolve().parents[2] / "data" / "wiki_cache.jsonl"
 _BATCH = 20  # API caps prop=extracts at 20 titles per request
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
