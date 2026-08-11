@@ -28,8 +28,16 @@ def test_score_is_always_within_unit_interval():
 
 
 def test_score_is_monotone_in_violation_count():
-    one = check("The city is iconic and otherwise plainly described here now.")
-    two = check("The city is iconic and legendary as plainly described here.")
+    # The passage has to be long enough that neither variant saturates the
+    # floor. At max_rate=10, a 10-word sentence with one violation already
+    # scores 0.0, so a short example cannot show monotonicity at all.
+    base = ("The city lies at the confluence of two rivers and has served as a "
+            "regional centre for trade since the medieval period, with a "
+            "population drawn from the surrounding countryside over several "
+            "centuries of steady growth")
+    one = check(base + ", and the cathedral is iconic.")
+    two = check(base + ", and the iconic cathedral is legendary.")
+    assert one.score > 0.0 and two.score > 0.0, "example saturated the floor"
     assert two.score < one.score
 
 
