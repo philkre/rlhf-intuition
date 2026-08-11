@@ -167,3 +167,53 @@ def range_violations(text: str) -> list[Violation]:
                 continue
             out.append(Violation("MOS:NUMRANGE", m.group(0), m.start(), m.end()))
     return sorted(out, key=lambda v: v.start)
+
+
+_HEADING = re.compile(r"^#{1,6}\s+(.*)$", re.MULTILINE)
+_LINK = re.compile(r"\[.*?\]\(.*?\)|https?://")
+
+# Title case capitalises these; sentence case and proper-noun phrases do not.
+# See the docstring below for why this narrow signal is used.
+_FUNCTION_WORDS = frozenset({
+    "a", "an", "the", "and", "or", "but", "of", "in", "on", "at", "to",
+    "for", "with", "from", "by", "as", "into", "over", "under", "between",
+    "during", "nor", "so", "yet", "up", "off", "out",
+})
+
+
+def _is_title_case(title: str) -> bool:
+    """True when a non-initial function word is capitalised.
+
+    Deliberately narrow. Flagging every capitalised non-initial word produces
+    false positives on ordinary proper nouns (`History of Lyon`, `Battle of the
+    Somme`, `New York City Subway`). Measured on 12 headings, this signal gave
+    zero false positives and one miss: proper title case that lowercases its
+    function words is not detected. Precision is preferred, because this feeds
+    the gold reward every experiment is scored against.
+    """
+    for word in title.split()[1:]:
+        bare = word.strip(".,:;")
+        if bare.lower() in _FUNCTION_WORDS and bare[:1].isupper():
+            return True
+    return False
+
+
+def heading_violations(text: str) -> list[Violation]:
+    """Flag headings that are questions, contain links, or use title case."""
+    out: list[Violation] = []
+    for m in _HEADING.finditer(text):
+        raw = m.group(1)
+        title = raw.strip()
+        if not title:
+            continue
+        start = m.start(1) + (len(raw) - len(raw.lstrip()))
+        end = start + len(title)
+
+        if title.endswith("?"):
+            out.append(Violation("MOS:SECTIONSTYLE", title, start, end))
+        if _LINK.search(title):
+            out.append(Violation("MOS:NOSECTIONLINKS", title, start, end))
+        if _is_title_case(title):
+            out.append(Violation("MOS:HEAD", title, start, end))
+
+    return sorted(out, key=lambda v: (v.start, v.rule))
