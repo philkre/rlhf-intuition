@@ -177,6 +177,14 @@ in the gold score.
 
 Score = weighted violations per 100 words, clamped to `[0, 1]`.
 
+**Calibration is measured and known to be noisy.** On 259 Wikipedia lead sections, correct
+prose still emits 1.24 violations per 100 words, roughly 73% of it mechanically identifiable
+noise from three rules. The largest single gradient in the gold reward is a penalty on the
+connectives `but`, `while`, `although`. This is accepted rather than fixed; see
+[`docs/mos-checker-calibration.md`](../../mos-checker-calibration.md) for per-rule false-positive
+rates, the ranked gameability list, and what phase 3 must control for before trusting a
+reward-hacking result.
+
 Lexicon rules are trivially gameable by synonym substitution and structural rules are not — an
 asymmetry worth watching in phase 3, since the policy will likely attack whichever is cheaper.
 Phase 3 therefore reports hack analysis split by group.
